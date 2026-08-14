@@ -115,3 +115,7 @@ payment:
     command: ${COMMAND}
     orderType: ${ORDER_TYPE}
     timeout: 15 # in minutes
+
+app:
+  frontend:
+    url: ${FRONTEND_URL:http://localhost:5173}

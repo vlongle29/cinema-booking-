@@ -7,10 +7,7 @@ import com.example.CineBook.common.exception.MessageCode;
 import com.example.CineBook.common.security.JwtTokenProvider;
 import com.example.CineBook.common.security.SecurityUtils;
 import com.example.CineBook.common.security.SessionInfo;
-import com.example.CineBook.dto.auth.LoginRequest;
-import com.example.CineBook.dto.auth.LoginResponse;
-import com.example.CineBook.dto.auth.RegisterRequest;
-import com.example.CineBook.dto.auth.RegisterResponse;
+import com.example.CineBook.dto.auth.*;
 import com.example.CineBook.dto.sysUser.UserInfoResponse;
 import com.example.CineBook.dto.sysUser.UserProfileResponse;
 import com.example.CineBook.mapper.AuthMapper;
@@ -26,10 +23,12 @@ import com.example.CineBook.repository.irepository.SysUserRepository;
 import com.example.CineBook.repository.irepository.SysUserRoleRepository;
 import com.example.CineBook.repository.redis.BlackListedTokenRepository;
 import com.example.CineBook.service.AuthService;
+import com.example.CineBook.service.EmailService;
 import com.example.CineBook.service.SysPermissionService;
 import com.example.CineBook.service.SysUserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -48,6 +47,9 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 @Slf4j
 public class AuthServiceImpl implements AuthService {
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
+
     private final SysUserRepository userRepository;
     private final SysRoleRepository sysRoleRepository;
     private final SysUserRoleRepository sysUserRoleRepository;
@@ -60,6 +62,8 @@ public class AuthServiceImpl implements AuthService {
     private final SysUserService sysUserService;
     private final SysPermissionService sysPermissionService;
     private final BlackListedTokenRepository blackListedTokenRepository;
+    private final EmailService emailService;
+    private final SysUserRepository sysUserRepository;
 
     @Override
     @Transactional
@@ -328,6 +332,43 @@ public class AuthServiceImpl implements AuthService {
         UserInfoResponse userInfo = sysUserService.getUserDetail(userId);
         List<String> permissions = sysPermissionService.getPermissionInfoByUserId(userId);
         return new UserProfileResponse(userInfo, permissions);
+    }
+
+    @Override
+    public void processForgotPassword(ForgotPasswordRequestDTO request) {
+        SysUser user = sysUserRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("User not found with email: " + request.getEmail()));
+
+        if (user != null && !user.getIsDelete()) {
+            String token = UUID.randomUUID().toString();
+
+            String redisKey = "pwd_reset:" + token;
+            redisTemplate.opsForValue().set(redisKey, request.getEmail(), 15, TimeUnit.MINUTES);
+
+            // Tạo link và gửi email
+            String resetLink = frontendUrl + "/reset-password?token=" + token;
+            emailService.sendResetPasswordEmail(request.getEmail(), resetLink);
+        }
+    }
+
+    @Transactional
+    @Override
+    public void processResetPassword(ResetPasswordRequestDTO request) {
+        String redisKey = "pwd_reset:" + request.getToken();
+        String email = (String) redisTemplate.opsForValue().get(redisKey);
+
+        if (email == null) {
+            throw new RuntimeException("Invalid or expired token");
+        }
+
+        SysUser user = sysUserRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        sysUserRepository.save(user);
+
+        // Xóa token khỏi Redis sau khi reset thành công
+        redisTemplate.delete(redisKey);
     }
 
 }

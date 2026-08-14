@@ -6,7 +6,10 @@ import com.example.CineBook.common.util.CookieUtils;
 import com.example.CineBook.common.util.RequestUtils;
 import com.example.CineBook.dto.auth.*;
 import com.example.CineBook.dto.sysUser.UserProfileResponse;
+import com.example.CineBook.model.SysUser;
+import com.example.CineBook.repository.irepository.SysUserRepository;
 import com.example.CineBook.service.AuthService;
+import com.example.CineBook.service.EmailService;
 import com.example.CineBook.service.GoogleOAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Tag(name = "Authentication", description = "Các API để xác thực người dùng")
 @RestController
@@ -30,7 +35,9 @@ public class AuthController {
 
     private final AuthService authService;
     private final GoogleOAuthService googleOAuthService;
-
+    private final SysUserRepository sysUserRepository;
+    private final RedisTemplate<String, String> redisTemplate;
+    private final EmailService emailService;
 
     @Value("${spring.security.oauth2.client.registration.google.client-id}")
     private String clientId;
@@ -146,6 +153,18 @@ public class AuthController {
                 .body(ApiResponse.success());
     }
 
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequestDTO request) {
+        authService.processForgotPassword(request);
+        return ResponseEntity.ok(ApiResponse.success("Mã xác thực đã được gửi đến email của bạn."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequestDTO request) {
+        authService.processResetPassword(request);
+        return ResponseEntity.ok(ApiResponse.success("Mật khẩu đã được đặt lại thành công."));
+    }
+
     // API 1: Frontend gọi để lấy link chuyển hướng sang Google
     @Operation(summary = "Lấy URL đăng nhập Google", description = "Trả về URL để chuyển hướng người dùng đến trang đăng nhập của Google.")
     @GetMapping("/google/url")
@@ -196,7 +215,6 @@ public class AuthController {
     public ResponseEntity<ApiResponse<UserProfileResponse>> getCurrentUser() {
         return ResponseEntity.ok(ApiResponse.success(authService.getCurrentUser()));
     }
-
 }
 
 

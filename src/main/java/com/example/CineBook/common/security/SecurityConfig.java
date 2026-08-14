@@ -54,8 +54,6 @@ public class SecurityConfig {
             "/api/showtimes/available-cities",
             "/api/showtimes/available-formats",
             "/api/showtimes/grouped-by-branch",
-//            "/api/movies/{id}",
-//            "/api/movies/**",
             "/api/payments/vn-pay-callback",
             "/api/rooms/search",
             // Thêm các dòng này để cho phép truy cập Swagger

@@ -66,7 +66,7 @@ public class SysPermissionController {
 
     @Operation(summary = "Tìm kiếm và phân trang các quyền")
     @GetMapping("/search")
-    @PreAuthorize("hasAuthority('permission:view') or hasAnyRole('SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN') or hasAuthority('role:view')")
     public ResponseEntity<ApiResponse<PageResponse<SysPermissionResponse>>> searchPermissions(@ModelAttribute SysPermissionSearchDTO searchDTO) {
         PageResponse<SysPermissionResponse> results = sysPermissionService.search(searchDTO);
         return ResponseEntity.ok(ApiResponse.success(results));

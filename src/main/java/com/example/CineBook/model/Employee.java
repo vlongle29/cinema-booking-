@@ -23,7 +23,7 @@ public class Employee extends AuditingEntity {
     @Column(name = "user_id", unique = true, nullable = false)
     private UUID userId;
     
-    @Column(name = "branch_id", nullable = false)
+    @Column(name = "branch_id", nullable = true)
     private UUID branchId; // Identify which theater the employee belongs to?
     
     @Column(name = "employee_code", unique = true)

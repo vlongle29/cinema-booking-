@@ -3,6 +3,7 @@ package com.example.CineBook.service.impl;
 
 import com.example.CineBook.service.EmailService;
 import com.example.CineBook.service.QRCodeService;
+import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -156,6 +157,37 @@ public class EmailServiceImpl implements EmailService {
             log.info("Refund confirmation email sent to: {} for bookingId: {}", to, bookingId);
         } catch (Exception e) {
             log.error("Failed to send refund confirmation email to: {}", to, e);
+        }
+    }
+
+    @Override
+    public void sendResetPasswordEmail(String toEmail, String resetLink) {
+        try {
+            log.info("Bắt đầu gửi email khôi phục mật khẩu đến: {}", toEmail);
+
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setFrom(fromEmail);
+            helper.setTo(toEmail);
+            helper.setSubject("[CineBook] Yêu cầu đặt lại mật khẩu");
+
+            // Nội dung email dưới dạng HTML
+            String htmlContent = "<h3>Xin chào,</h3>"
+                    + "<p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>"
+                    + "<p>Vui lòng click vào đường dẫn dưới đây để tiến hành thiết lập mật khẩu mới:</p>"
+                    + "<a href=\"" + resetLink + "\" style=\"display: inline-block; padding: 10px 20px; color: #fff; background-color: #007bff; text-decoration: none; border-radius: 5px;\">Đặt lại mật khẩu</a>"
+                    + "<p><i>Lưu ý: Đường dẫn này chỉ có hiệu lực trong vòng 15 phút.</i></p>"
+                    + "<p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.</p>";
+
+            helper.setText(htmlContent, true); // true = Gửi dạng HTML
+
+            mailSender.send(message);
+
+            log.info("Gửi email thành công đến: {}", toEmail);
+        } catch (MessagingException e) {
+            log.error("Lỗi khi gửi email đến {}: {}", toEmail, e.getMessage());
+            // Tùy nghiệp vụ, bạn có thể quăng ra CustomException hoặc xử lý retry tại đây
         }
     }
 }

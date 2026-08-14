@@ -63,26 +63,51 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional
     public EmployeeResponse createEmployee(EmployeeCreateRequest request) {
-        // Auto-generate a unique employee code: NV001, NV002, ...
+
+        // 1. Generate employee code
         String generatedCode = generateUniqueEmployeeCode();
 
-        // Validate position exists
-        if (request.getPositionId() != null) {
-            positionRepository.findById(request.getPositionId())
-                    .orElseThrow(() -> new BusinessException(MessageCode.POSITION_NOT_FOUND));
+        // 2. Validate position
+        Position position = positionRepository.findById(request.getPositionId())
+                .orElseThrow(() ->
+                        new BusinessException(MessageCode.POSITION_NOT_FOUND));
+
+        boolean isBranchManager =
+                PositionEnum.BRANCH_MANAGER.name().equals(position.getCode());
+
+        // 3. Validate branch
+        Branch branch = null;
+
+        if (request.getBranchId() != null) {
+            branch = branchRepository.findById(request.getBranchId())
+                    .orElseThrow(() ->
+                            new BusinessException(MessageCode.BRANCH_NOT_FOUND));
         }
 
-        // find staff role id by code
+        // 4. BRANCH_MANAGER bắt buộc phải có branch
+        if (isBranchManager && branch == null) {
+            throw new BusinessException(
+                    MessageCode.BRANCH_REQUIRED_FOR_MANAGER);
+        }
+
+        // 5. Nếu là BRANCH_MANAGER thì branch không được có manager
+        if (isBranchManager && branch.getManagerId() != null) {
+            throw new BusinessException(
+                    MessageCode.MANAGER_ALREADY_EXISTS);
+        }
+
+        // 6. Find roles
         SysRole staffRole = sysRoleRepository.findByCode(ROLE_STAFF_CODE)
-                .orElseThrow(() -> new BusinessException(MessageCode.STAFF_ROLE_NOT_CONFIGURED));
+                .orElseThrow(() ->
+                        new BusinessException(
+                                MessageCode.STAFF_ROLE_NOT_CONFIGURED));
+
         SysRole managerRole = sysRoleRepository.findByCode(ROLE_MANAGER_CODE)
-                .orElseThrow(() -> new BusinessException(MessageCode.MANAGER_ROLE_NOT_CONFIGURED));
+                .orElseThrow(() ->
+                        new BusinessException(
+                                MessageCode.MANAGER_ROLE_NOT_CONFIGURED));
 
-        // Assign branch for employee
-        branchRepository.findById(request.getBranchId())
-                .orElseThrow(() -> new BusinessException(MessageCode.BRANCH_NOT_FOUND));
-
-        // Build user create request and assign STAFF role
+        // 7. Build user request
         UserCreateRequest userReq = UserCreateRequest.builder()
                 .username(request.getUsername())
                 .name(request.getName())
@@ -92,27 +117,38 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .branchId(request.getBranchId())
                 .build();
 
-        Position position = positionRepository.findById(request.getPositionId())
-                .orElseThrow(() -> new BusinessException(MessageCode.POSITION_NOT_FOUND));
-
-        if (!position.getCode().equals(PositionEnum.BRANCH_MANAGER.name())) {
-            userReq.setRoleIds(List.of(staffRole.getId()));
-            userReq.setTypeAccount(RoleEnum.STAFF.name());
-        } else {
+        // 8. Assign role based on position
+        if (isBranchManager) {
             userReq.setRoleIds(List.of(managerRole.getId()));
             userReq.setTypeAccount(RoleEnum.MANAGER.name());
+        } else {
+            userReq.setRoleIds(List.of(staffRole.getId()));
+            userReq.setTypeAccount(RoleEnum.STAFF.name());
         }
 
-        // Create user (this method will also insert user_role)
-        UserInfoResponse createdUser = sysUserService.createUser(userReq);
+        // 9. Create system user
+        UserInfoResponse createdUser =
+                sysUserService.createUser(userReq);
 
-        // Create employee profile with auto-generated code
-        Employee employee = employeeMapper.toEntity(request, createdUser.getId());
+        // 10. Create employee profile
+        Employee employee =
+                employeeMapper.toEntity(request, createdUser.getId());
+
         employee.setEmployeeCode(generatedCode);
-        Employee saved = employeeRepository.save(employee);
 
+        Employee saved =
+                employeeRepository.save(employee);
+
+        // 11. Nếu là BRANCH_MANAGER → assign manager cho branch
+        if (isBranchManager) {
+            branch.setManagerId(createdUser.getId());
+            branchRepository.save(branch);
+        }
+
+        // 12. Return response
         return enrichEmployeeResponse(saved);
     }
+
 
     /**
      * Generates a unique employee code in the format NVxxx (e.g. NV001, NV042).
@@ -191,14 +227,45 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (request.getHireDate() != null) {
             employee.setHireDate(request.getHireDate());
         }
+
+        // Cập nhật branchId trước (nếu có) để dùng cho validation phía dưới
         if (request.getBranchId() != null) {
             branchRepository.findById(request.getBranchId())
                     .orElseThrow(() -> new BusinessException(MessageCode.BRANCH_NOT_FOUND));
             employee.setBranchId(request.getBranchId());
         }
+
         if (request.getPositionId() != null) {
-            positionRepository.findById(request.getPositionId())
+            Position newPosition = positionRepository.findById(request.getPositionId())
                     .orElseThrow(() -> new BusinessException(MessageCode.POSITION_NOT_FOUND));
+
+            boolean isChangingToBranchManager = PositionEnum.BRANCH_MANAGER.name().equals(newPosition.getCode());
+
+            if (isChangingToBranchManager) {
+                // BRANCH_MANAGER bắt buộc phải có branchId (từ request hoặc đã có sẵn)
+                if (employee.getBranchId() == null) {
+                    throw new BusinessException(MessageCode.BRANCH_REQUIRED_FOR_MANAGER);
+                }
+                setBranchManager(employee.getBranchId(), userId);
+            } else {
+                // Nếu đổi từ BRANCH_MANAGER sang role khác → xóa managerId ở branch cũ và reset branchId
+                if (employee.getPositionId() != null) {
+                    positionRepository.findById(employee.getPositionId()).ifPresent(oldPosition -> {
+                        if (PositionEnum.BRANCH_MANAGER.name().equals(oldPosition.getCode())) {
+                            if (employee.getBranchId() != null) {
+                                branchRepository.findById(employee.getBranchId()).ifPresent(branch -> {
+                                    if (userId.equals(branch.getManagerId())) {
+                                        branch.setManagerId(null);
+                                        branchRepository.save(branch);
+                                    }
+                                });
+                            }
+                            // Không phải BRANCH_MANAGER nữa → reset branchId về null
+                            employee.setBranchId(null);
+                        }
+                    });
+                }
+            }
             employee.setPositionId(request.getPositionId());
         }
 
@@ -212,11 +279,36 @@ public class EmployeeServiceImpl implements EmployeeService {
         Employee employee = employeeRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(MessageCode.EMPLOYEE_NOT_FOUND));
 
-        branchRepository.findById(branchId)
+        Branch newBranch = branchRepository.findById(branchId)
                 .orElseThrow(() -> new BusinessException(MessageCode.BRANCH_NOT_FOUND));
 
+        UUID oldBranchId = employee.getBranchId();
+
+        // 1. Nếu nhân viên đang là quản lý của chi nhánh cũ → xóa managerId ở chi nhánh cũ
+        if (oldBranchId != null && !oldBranchId.equals(branchId)) {
+            branchRepository.findById(oldBranchId).ifPresent(oldBranch -> {
+                if (userId.equals(oldBranch.getManagerId())) {
+                    log.info("[Transfer] Clearing manager from old branch {}", oldBranchId);
+                    oldBranch.setManagerId(null);
+                    branchRepository.save(oldBranch);
+                }
+            });
+        }
+
+        // 2. Cập nhật chi nhánh của nhân viên
         employee.setBranchId(branchId);
         Employee updated = employeeRepository.save(employee);
+
+        // 3. Nếu nhân viên là BRANCH_MANAGER → gán làm quản lý chi nhánh mới
+        if (employee.getPositionId() != null) {
+            positionRepository.findById(employee.getPositionId()).ifPresent(position -> {
+                if (PositionEnum.BRANCH_MANAGER.name().equals(position.getCode())) {
+                    log.info("[Transfer] Setting employee {} as manager of new branch {}", userId, branchId);
+                    newBranch.setManagerId(userId);
+                    branchRepository.save(newBranch);
+                }
+            });
+        }
 
         return enrichEmployeeResponse(updated);
     }
@@ -227,8 +319,45 @@ public class EmployeeServiceImpl implements EmployeeService {
         Branch branch = branchRepository.findById(branchId)
                 .orElseThrow(() -> new BusinessException(MessageCode.BRANCH_NOT_FOUND));
 
-        Employee employee = employeeRepository.findByUserId(managerId)
+        Employee newManager = employeeRepository.findByUserId(managerId)
                 .orElseThrow(() -> new BusinessException(MessageCode.EMPLOYEE_NOT_FOUND));
+
+        // Validate employee thuộc đúng chi nhánh
+        if (!branchId.equals(newManager.getBranchId())) {
+            throw new BusinessException(MessageCode.CANNOT_TRANSFER_MANAGER);
+        }
+
+        // Validate: người này đã là manager của chi nhánh khác chưa
+        branchRepository.findByManagerId(managerId).ifPresent(existingBranch -> {
+            if (!existingBranch.getId().equals(branchId)) {
+                throw new BusinessException(MessageCode.MANAGER_ALREADY_EXISTS);
+            }
+        });
+        // Hạ role manager cũ xuống STAFF
+        if (branch.getManagerId() != null && !branch.getManagerId().equals(managerId)) {
+            SysRole staffRole = sysRoleRepository.findByCode(ROLE_STAFF_CODE)
+                    .orElseThrow(() -> new BusinessException(MessageCode.STAFF_ROLE_NOT_CONFIGURED));
+            SysRole managerRole = sysRoleRepository.findByCode(ROLE_MANAGER_CODE)
+                    .orElseThrow(() -> new BusinessException(MessageCode.MANAGER_ROLE_NOT_CONFIGURED));
+            sysUserRoleRepository.findByUserId(branch.getManagerId()).stream()
+                    .filter(ur -> ur.getRoleId().equals(managerRole.getId()))
+                    .forEach(ur -> {
+                        ur.setRoleId(staffRole.getId());
+                        sysUserRoleRepository.save(ur);
+                    });
+        }
+
+        // Nâng role nhân viên mới lên MANAGER
+        SysRole managerRole = sysRoleRepository.findByCode(ROLE_MANAGER_CODE)
+                .orElseThrow(() -> new BusinessException(MessageCode.MANAGER_ROLE_NOT_CONFIGURED));
+        SysRole staffRole = sysRoleRepository.findByCode(ROLE_STAFF_CODE)
+                .orElseThrow(() -> new BusinessException(MessageCode.STAFF_ROLE_NOT_CONFIGURED));
+        sysUserRoleRepository.findByUserId(managerId).stream()
+                .filter(ur -> ur.getRoleId().equals(staffRole.getId()))
+                .forEach(ur -> {
+                    ur.setRoleId(managerRole.getId());
+                    sysUserRoleRepository.save(ur);
+                });
 
         branch.setManagerId(managerId);
         branchRepository.save(branch);
@@ -254,6 +383,11 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .orElseThrow(() -> new BusinessException(MessageCode.EMPLOYEE_NOT_FOUND));
 
         employeeRepository.softDeleteById(employee.getId());
+
+        branchRepository.findByManagerId(userId).ifPresent(branch -> {
+            branch.setManagerId(null);
+            branchRepository.save(branch);
+        });
 
         SysUser user = sysUserRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(MessageCode.USER_NOT_FOUND));

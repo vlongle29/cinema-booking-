@@ -218,7 +218,6 @@ public class SeatTemplateServiceImpl implements SeatTemplateService {
                 .filter(templateSeat -> !templateSeat.getIsAisle())
                 .map(templateSeat -> Seat.builder()
                         .roomId(roomId)
-                        .branchId(room.getBranchId())
                         .rowChar(templateSeat.getRowChar())
                         .rowIndex(templateSeat.getRowIndex())
                         .columnIndex(templateSeat.getColumnIndex())

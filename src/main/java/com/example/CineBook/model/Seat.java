@@ -19,9 +19,6 @@ import java.util.UUID;
 @StaticMetamodel(Seat.class)
 public class Seat extends AuditingEntity {
 
-    @Column(name = "branch_id", nullable = false)
-    private UUID branchId;
-
     @Column(name = "room_id", nullable = false)
     private UUID roomId;
 

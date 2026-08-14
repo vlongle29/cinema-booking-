@@ -102,7 +102,6 @@ public class ShowtimeController {
     }
     
     @GetMapping("/{showtimeId}/seats")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF', 'MANAGER')")
     @Operation(summary = "Lấy trạng thái ghế theo suất chiếu", 
                description = "Hiển thị tất cả ghế với trạng thái: AVAILABLE, BOOKED, HELD")
     public ResponseEntity<ApiResponse<ShowtimeSeatStatusResponse>> getSeatStatusByShowtime(

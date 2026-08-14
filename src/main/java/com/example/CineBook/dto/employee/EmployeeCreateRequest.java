@@ -25,7 +25,6 @@ public class EmployeeCreateRequest {
     @NotBlank(message = "EMPLOYEE_PHONE_REQUIRED")
     private String phone;
 
-    @NotNull(message = "EMPLOYEE_BRANCH_REQUIRED")
     private UUID branchId;
 
     @NotNull(message = "{EMPLOYEE_POSITION_REQUIRED}")

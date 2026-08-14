@@ -32,6 +32,7 @@ public enum MessageCode {
     ROOM_NOT_BELONG_TO_BRANCH,
     SEAT_ALREADY_EXISTS,
     SEAT_NOT_FOUND,
+    BRANCH_REQUIRED_FOR_MANAGER,
 
     // Genres, Movies, Movie-Genre
     GENRE_NAME_ALREADY_EXISTS,
