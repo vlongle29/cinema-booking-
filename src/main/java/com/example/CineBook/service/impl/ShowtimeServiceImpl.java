@@ -641,25 +641,36 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         List<Showtime> existingShowtimes = showtimeRepository.findActiveShowtimesByRoomAndDate(roomId, date);
         
         List<String> availableSlots = new ArrayList<>();
-        LocalTime  currentTime = room.getOpenTime();
+        int movieDuration = movie.getDurationMinutes();
+
+        // Convert openTime / closeTime to LocalDateTime so we can handle cross-midnight schedules
+        // e.g. openTime = 08:30, closeTime = 00:30 (next day)
+        LocalDateTime openDateTime  = LocalDateTime.of(date, room.getOpenTime());
+        LocalDateTime closeDateTime = LocalDateTime.of(date, room.getCloseTime());
         
-        while (currentTime.plusMinutes(totalDuration).isBefore(room.getCloseTime()) 
-               || currentTime.plusMinutes(totalDuration).equals(room.getCloseTime())) {
-            
-            LocalDateTime slotStart = LocalDateTime.of(date, currentTime);
+        // If closeTime is earlier than openTime on the clock → it wraps to the next day
+        if (room.getCloseTime().isBefore(room.getOpenTime()) || room.getCloseTime().equals(room.getOpenTime())) {
+            closeDateTime = closeDateTime.plusDays(1);
+        }
+
+        LocalDateTime currentSlotStart = openDateTime;
+
+        while (!currentSlotStart.plusMinutes(movieDuration).isAfter(closeDateTime)) {
+            final LocalDateTime slotStart = currentSlotStart;
             LocalDateTime slotEnd = slotStart.plusMinutes(totalDuration);
-            
+
             boolean hasConflict = existingShowtimes.stream()
                 .anyMatch(s -> isOverlapping(s.getStartTime(), s.getEndTime(), slotStart, slotEnd));
-            
+
             if (!hasConflict) {
-                availableSlots.add(currentTime.toString());
+                availableSlots.add(slotStart.toLocalTime().toString());
             }
-            
-            currentTime = currentTime.plusMinutes(30);
+
+            currentSlotStart = currentSlotStart.plusMinutes(30);
         }
-        
+
         return availableSlots;
+
     }
 
     /**
@@ -708,7 +719,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 );
                 
                 if (!overlapping.isEmpty()) {
-                    rejected.add(new RejectedShowtimeItem(timeStr, "Time slot overlaps with existing showtime"));
+                    rejected.add(new RejectedShowtimeItem(timeStr, "Khung giờ này bị trùng với suất chiếu đã tồn tại"));
                     continue;
                 }
                 
@@ -732,7 +743,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 ));
                 
             } catch (Exception e) {
-                rejected.add(new RejectedShowtimeItem(timeStr, "Invalid time format or error: " + e.getMessage()));
+                rejected.add(new RejectedShowtimeItem(timeStr, "Định dạng giờ không hợp lệ hoặc có lỗi xảy ra: " + e.getMessage()));
             }
         }
         

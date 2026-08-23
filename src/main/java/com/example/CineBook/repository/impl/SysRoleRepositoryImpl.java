@@ -161,6 +161,7 @@ public class SysRoleRepositoryImpl extends BaseRepositoryImpl<SysRole, SysRoleSe
                 SysPermissionResponse.class,
                 permissionRoot.get("id"),
                 permissionRoot.get("permission"),
+                permissionRoot.get("code"),
                 permissionRoot.get("description")
         )).distinct(true);
 

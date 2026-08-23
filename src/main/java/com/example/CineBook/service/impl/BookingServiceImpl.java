@@ -107,6 +107,7 @@ public class BookingServiceImpl implements BookingService {
 
         BookingDetailResponse.ShowtimeInfo showtimeInfo = BookingDetailResponse.ShowtimeInfo.builder()
                 .movieTitle(movie != null ? movie.getTitle() : null)
+                .posterUrl(movie != null ? movie.getPosterUrl() : null)
                 .branchName(branch != null ? branch.getName() : null)
                 .roomName(room != null ? room.getName() : null)
                 .startTime(showtime.getStartTime())

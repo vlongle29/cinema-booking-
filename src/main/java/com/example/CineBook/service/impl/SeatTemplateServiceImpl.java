@@ -16,6 +16,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,9 +48,43 @@ public class SeatTemplateServiceImpl implements SeatTemplateService {
         // 3. Save to database
         SeatTemplate saved = seatTemplateRepository.save(template);
 
-        // 4. Return response
+        // 4. Auto-generate default seats for the matrix (rows x columns)
+        List<SeatType> seatTypes = seatTypeRepository.findAll();
+        List<SeatTemplateDetailResponse> seatResponses = new ArrayList<>();
+
+        if (!seatTypes.isEmpty()) {
+            SeatType defaultSeatType = seatTypes.get(0);
+            List<SeatTemplateDetail> defaultSeats = new ArrayList<>();
+            int rows = request.getRows() != null ? request.getRows() : 10;
+            int cols = request.getColumns() != null ? request.getColumns() : 10;
+
+            for (int r = 0; r < rows; r++) {
+                String rowChar = String.valueOf((char) ('A' + r));
+                for (int c = 0; c < cols; c++) {
+                    defaultSeats.add(SeatTemplateDetail.builder()
+                            .templateId(saved.getId())
+                            .rowChar(rowChar)
+                            .rowIndex(r)
+                            .columnIndex(c)
+                            .seatNum(c + 1)
+                            .seatTypeId(defaultSeatType.getId())
+                            .isAisle(false)
+                            .build());
+                }
+            }
+
+            List<SeatTemplateDetail> savedSeats = seatTemplateDetailRepository.saveAll(defaultSeats);
+            saved.setTotalSeats(savedSeats.size());
+            saved = seatTemplateRepository.save(saved);
+
+            seatResponses = savedSeats.stream()
+                    .map(detail -> seatTemplateMapper.toDetailResponse(detail, defaultSeatType))
+                    .toList();
+        }
+
+        // 5. Return response
         SeatTemplateResponse response = seatTemplateMapper.toResponse(saved);
-        response.setSeats(List.of()); // No seats yet
+        response.setSeats(seatResponses);
         return response;
     }
 

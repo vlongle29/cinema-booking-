@@ -56,6 +56,10 @@ public class SecurityConfig {
             "/api/showtimes/grouped-by-branch",
             "/api/payments/vn-pay-callback",
             "/api/rooms/search",
+            "/api/movies/now-showing",
+            "/api/movies/coming-soon",
+            "/api/movies/search",
+            "/api/movies/*",
             // Thêm các dòng này để cho phép truy cập Swagger
             "/swagger-ui/**",
             "/v3/api-docs/**",

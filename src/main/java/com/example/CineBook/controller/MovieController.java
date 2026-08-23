@@ -47,7 +47,7 @@ public class MovieController {
     }
 
     @PutMapping(value = "/{id}", consumes = {"multipart/form-data"})
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
+//    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
     @Operation(summary = "Cập nhật phim")
     public ResponseEntity<ApiResponse<MovieResponse>> updateMovie(
             @PathVariable UUID id,

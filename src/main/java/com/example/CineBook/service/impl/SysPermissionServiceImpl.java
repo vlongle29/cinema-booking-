@@ -90,7 +90,7 @@ public class SysPermissionServiceImpl implements SysPermissionService {
             throw new BusinessException(MessageCode.SYS_PERMISSION_CANNOT_DELETE_SYSTEM_PERMISSION);
         }
 
-        sysPermissionRepository.softDeleteById(id);
+        sysPermissionRepository.delete(permissionToDelete);
         // Xóa cache cho các user bị ảnh hưởng
         List<UUID> affectedUserIds = userAffectedService.getUserIdsByPermission(id);
         eventPublisher.publishEvent(new UserCacheEvictEvent(affectedUserIds));

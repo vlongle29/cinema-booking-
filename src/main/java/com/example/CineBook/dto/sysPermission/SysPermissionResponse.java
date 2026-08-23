@@ -17,5 +17,6 @@ public class SysPermissionResponse implements Serializable {
 
     private UUID id;
     private String permission;
+    private String code;
     private String description;
 }

@@ -43,6 +43,7 @@ public class BookingDetailResponse {
     @AllArgsConstructor
     public static class ShowtimeInfo {
         private String movieTitle;
+        private String posterUrl;
         private String branchName;
         private String roomName;
         private LocalDateTime startTime;

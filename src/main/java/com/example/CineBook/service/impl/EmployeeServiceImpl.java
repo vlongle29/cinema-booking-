@@ -229,7 +229,16 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
 
         // Cập nhật branchId trước (nếu có) để dùng cho validation phía dưới
-        if (request.getBranchId() != null) {
+        if (request.getBranchId() == null) {
+            // Nếu branchId trong request là null → reset branchId về null
+            employee.setBranchId(null);
+            Branch branch = branchRepository.findByManagerId(userId).orElse(null);
+            if (branch != null) {
+                // Nếu nhân viên đang là manager của chi nhánh cũ → xóa managerId ở chi nhánh cũ
+                branch.setManagerId(null);
+                branchRepository.save(branch);
+            }
+        } else {
             branchRepository.findById(request.getBranchId())
                     .orElseThrow(() -> new BusinessException(MessageCode.BRANCH_NOT_FOUND));
             employee.setBranchId(request.getBranchId());
